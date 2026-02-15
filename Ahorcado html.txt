@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Ahorcado - Toxicología</title>
+
+<style>
+:root{
+  --bg:#0b1220;
+  --card:#121a2b;
+  --text:#e7eefc;
+  --good:#35d07f;
+  --bad:#ff5a73;
+  --border:rgba(255,255,255,.10);
+}
+
+body{
+  margin:0;
+  font-family:system-ui;
+  background:radial-gradient(1200px 700px at 20% 0%, #14224a 0%, var(--bg) 45%);
+  color:var(--text);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-height:100vh;
+  padding:20px;
+}
+
+.app{width:1100px; max-width:100%}
+
+.card{
+  background:#121a2b;
+  padding:20px;
+  border-radius:16px;
+  border:1px solid var(--border);
+}
+
+.top{
+  display:grid;
+  grid-template-columns:1fr 1.2fr;
+  gap:20px;
+}
+@media (max-width:900px){
+  .top{grid-template-columns:1fr}
+}
+
+/* ==== PALABRA (MEJORADA) ==== */
+.word{
+  text-align:center;
+  font-weight:900;
+  margin:10px 0 12px;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+  letter-spacing:0; /* lo manejamos con spans */
+}
+.letterBox{
+  display:inline-flex;
+  align-items:flex-end;
+  justify-content:center;
+  width:22px;
+  height:34px;
+  margin:0 4px;
+  border-bottom:3px solid rgba(255,255,255,.9);
+  font-size:22px;
+}
+.letterBox.revealed{
+  border-bottom-color: rgba(255,255,255,.35);
+}
+.wordGap{
+  display:inline-block;
+  width:30px; /* ✅ separación grande entre palabras */
+}
+
+/* ==== PISTA ==== */
+.hint{
+  text-align:center;
+  margin-bottom:15px;
+  line-height:1.6;
+  white-space:pre-line;
+  opacity:.95;
+}
+
+/* ==== MENSAJE ==== */
+.msg{
+  text-align:center;
+  margin-top:10px;
+  padding:10px;
+  border-radius:10px;
+}
+.msg.good{background:#1e3b2f;color:var(--good);}
+.msg.bad{background:#3b1e24;color:var(--bad);}
+
+/* ==== TECLADO ==== */
+.keyboard{
+  margin-top:16px;
+  display:grid;
+  grid-template-columns:repeat(7, 1fr);
+  gap:10px;
+}
+
+.key{
+  padding:14px 0;
+  border-radius:12px;
+  border:1px solid var(--border);
+  background:#1c253a;
+  font-size:18px;
+  font-weight:800;
+  cursor:pointer;
+  transition:.2s;
+  color:var(--text);
+}
+
+.key:hover{background:#26324f;}
+.key:disabled{opacity:.5;cursor:not-allowed}
+.key.good{background:#1e3b2f;color:var(--good);}
+.key.bad{background:#3b1e24;color:var(--bad);}
+
+/* ==== CONTROLES ==== */
+.controls{
+  display:flex;
+  justify-content:center;
+  gap:10px;
+  margin-top:15px;
+  flex-wrap:wrap;
+}
+
+button.ctrl{
+  padding:10px 16px;
+  border-radius:10px;
+  border:none;
+  cursor:pointer;
+  font-weight:bold;
+  background:#2a3555;
+  color:white;
+}
+button.ctrl:disabled{opacity:.5;cursor:not-allowed}
+
+/* ==== SVG ==== */
+svg{width:100%;height:auto}
+.stand{stroke:#cfe0ff; stroke-width:6; stroke-linecap:round;}
+.person{
+  stroke:white;
+  stroke-width:6;
+  stroke-linecap:round;
+  fill:none;
+  opacity:0;
+  transition:opacity .35s ease;
+}
+.show{opacity:1;}
+</style>
+</head>
+
+<body>
+<div class="app">
+<div class="card">
+<div class="top">
+
+<!-- AHORCADO -->
+<div>
+<svg viewBox="0 0 300 300">
+  <line class="stand" x1="40" y1="260" x2="260" y2="260"/>
+  <line class="stand" x1="80" y1="260" x2="80" y2="40"/>
+  <line class="stand" x1="80" y1="40" x2="180" y2="40"/>
+  <line class="stand" x1="180" y1="40" x2="180" y2="70"/>
+
+  <circle id="head" class="person" cx="180" cy="95" r="25"/>
+  <line id="body" class="person" x1="180" y1="120" x2="180" y2="190"/>
+  <line id="arm1" class="person" x1="180" y1="140" x2="150" y2="170"/>
+  <line id="arm2" class="person" x1="180" y1="140" x2="210" y2="170"/>
+  <line id="leg1" class="person" x1="180" y1="190" x2="155" y2="230"/>
+  <line id="leg2" class="person" x1="180" y1="190" x2="205" y2="230"/>
+</svg>
+
+<div class="msg" id="message">Elige una letra…</div>
+</div>
+
+<!-- JUEGO -->
+<div>
+  <div class="word" id="word"></div>
+  <div class="hint" id="hint"></div>
+  <div id="keyboard" class="keyboard"></div>
+
+  <div class="controls">
+    <button id="btnNext" class="ctrl" disabled>Siguiente</button>
+    <button id="btnRestart" class="ctrl" disabled>Reiniciar</button>
+  </div>
+</div>
+
+</div>
+</div>
+</div>
+
+<script>
+const INTENTOS_MAX = 4;
+
+const ABECEDARIO = [
+"A","B","C","D","E","F","G",
+"H","I","J","K","L","M","N",
+"Ñ","O","P","Q","R","S","T",
+"U","V","W","X","Y","Z"
+];
+
+const BANCO = [
+{
+  word:"Toxicología",
+  hint:`Ciencia que estudia los agentes tóxicos de cualquier naturaleza, sus propiedades, su cinética y comportamiento, sus mecanismos de acción, las lesiones que ellos ocasionan y los tratamientos adecuados para proteger los organismos afectados.`
+},
+{
+  word:"Toxicología Descriptiva",
+  hint:`Gira en torno a la recolección de información toxicológica derivada de la experimentación en animales. Estos tipos de experimentos se usan para establecer los niveles o cantidad de un agente tóxico que puede producir una enfermedad o la muerte.`
+},
+{
+  word:"Toxicidad Crónica",
+  hint:`Capacidad de una sustancia para producir efectos adversos consecuentes a una exposición prolongada; éstos pueden aparecer durante o después de interrumpida la exposición.`
+},
+{
+  word:"Toxicología para la reproducción",
+  hint:`Estudio de los efectos adversos no hereditarios de las sustancias sobre el embrión, feto, neonato y mamífero prepúber, y sobre los sistemas reproductor y endocrino del adulto.`
+},
+{
+  word:"Toxicología Inmunológica o Inmunotoxicología",
+  hint:`Estudia a las sustancias que son capaces de alterar el sistema inmunitario junto con sus mecanismos de acción tóxica (supresión, estimulación y desviación) y sus efectos.`
+},
+{
+  word:"Coeficiente de partición del carbono orgánico",
+  hint:`Medida de la tendencia de las sustancias orgánicas para ser adsorbidas por los suelos y sedimentos.`
+},
+{
+  word:"Compuestos orgánico persistentes",
+  hint:`Son compuestos orgánicos que permanecen en los componentes ambientales o en los organismos por largos períodos, conservando su misma estructura química y toxicidad, o si se degradan lo hacen muy lentamente.`
+},
+{
+  word:"Nivel mínimo de efecto adverso observable",
+  hint:`La menor concentración o cantidad de una sustancia que, según la observación o experimentación, causa cualquier modificación indeseable en un organismo distinguible de un organismo idéntico control.`
+}
+];
+
+// ======================
+// Estado / DOM
+// ======================
+let items = [], index = 0, errores = 0;
+let buenas = new Set();
+let roundEnded = false;
+
+const elWord = document.getElementById("word");
+const elHint = document.getElementById("hint");
+const elMsg = document.getElementById("message");
+const elKeyboard = document.getElementById("keyboard");
+const btnNext = document.getElementById("btnNext");
+const btnRestart = document.getElementById("btnRestart");
+
+const head = document.getElementById("head");
+const body = document.getElementById("body");
+const arm1 = document.getElementById("arm1");
+const arm2 = document.getElementById("arm2");
+const leg1 = document.getElementById("leg1");
+const leg2 = document.getElementById("leg2");
+
+// Normaliza para comparar (sin tildes, mayúsculas)
+function normalize(str){
+  return str.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+}
+
+function shuffle(a){
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+
+function setMessage(text, type=""){
+  elMsg.className = "msg" + (type ? " " + type : "");
+  elMsg.textContent = text;
+}
+
+/* ✅ RENDER MEJORADO: separa palabras con espacio grande y subraya solo letras */
+function renderWord(){
+  const original = items[index].word;
+  const normalized = normalize(original);
+
+  let html = "";
+
+  for(let i=0;i<original.length;i++){
+    const chOriginal = original[i];
+
+    if(chOriginal === " "){
+      html += `<span class="wordGap"></span>`;
+      continue;
+    }
+
+    const chNorm = normalized[i];
+    const revealed = buenas.has(chNorm);
+
+    html += `<span class="letterBox ${revealed ? "revealed": ""}">${revealed ? chOriginal : ""}</span>`;
+  }
+
+  elWord.innerHTML = html;
+
+  // gana si ya no hay cajas vacías (sin letra)
+  const emptyBoxes = elWord.querySelectorAll(".letterBox:not(.revealed):empty").length;
+  return emptyBoxes === 0;
+}
+
+function buildKeyboard(){
+  elKeyboard.innerHTML="";
+  ABECEDARIO.forEach(letter=>{
+    const btn=document.createElement("button");
+    btn.textContent=letter;
+    btn.className="key";
+    btn.onclick=()=>handle(letter,btn);
+    elKeyboard.appendChild(btn);
+  });
+}
+
+function updateFigure(){
+  head.classList.toggle("show",errores>=1);
+  body.classList.toggle("show",errores>=2);
+  arm1.classList.toggle("show",errores>=3);
+  arm2.classList.toggle("show",errores>=3);
+  leg1.classList.toggle("show",errores>=4);
+  leg2.classList.toggle("show",errores>=4);
+}
+
+function disableAll(){
+  document.querySelectorAll(".key").forEach(b=>b.disabled=true);
+}
+
+function startRound(){
+  buenas=new Set();
+  errores=0;
+  roundEnded=false;
+
+  btnNext.disabled=true;
+  btnRestart.disabled=true;
+
+  buildKeyboard();
+  updateFigure();
+
+  elHint.textContent="Pista: " + items[index].hint;
+  renderWord();
+
+  setMessage("Elige una letra…");
+}
+
+function endWin(){
+  roundEnded=true;
+  setMessage("Correcto","good");
+  disableAll();
+  btnNext.disabled=false;     // solo siguiente
+}
+
+function endLose(){
+  roundEnded=true;
+  setMessage("Palabra incorrecta","bad"); // NO muestra respuesta
+  disableAll();
+  btnRestart.disabled=false;  // solo reiniciar
+}
+
+function handle(letter,btn){
+  if(roundEnded) return;
+
+  const normalizedWord = normalize(items[index].word);
+
+  if(normalizedWord.includes(letter)){
+    buenas.add(letter);
+    btn.classList.add("good");
+    btn.disabled=true;
+
+    if(renderWord()) endWin();
+  }else{
+    errores++;
+    btn.classList.add("bad");
+    btn.disabled=true;
+
+    updateFigure();
+    if(errores>=INTENTOS_MAX) endLose();
+  }
+}
+
+btnNext.onclick=()=>{
+  index++;
+  if(index>=items.length){ index=0; }
+  startRound();
+};
+
+btnRestart.onclick=()=>{
+  items=shuffle([...BANCO]);
+  index=0;
+  startRound();
+};
+
+(function init(){
+  items=shuffle([...BANCO]);
+  startRound();
+})();
+</script>
+
+</body>
+</html>
